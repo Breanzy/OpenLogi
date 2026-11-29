@@ -12,7 +12,7 @@
 
 use std::ffi::{c_int, c_void};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, mpsc};
 use std::time::{Duration, Instant};
 
@@ -39,7 +39,7 @@ use super::super::space_switch::{
 };
 use super::{app_services, app_services_symbol};
 
-static BUSY: AtomicBool = AtomicBool::new(false);
+static BUSY: AtomicU64 = AtomicU64::new(0);
 /// Whether a switch slides. The host publishes the user's choice here
 /// through [`set_desktop_switch`]; until it does, switches stay instant.
 static SLIDE: AtomicBool = AtomicBool::new(false);
@@ -64,8 +64,11 @@ pub(super) fn next_desktop() {
 }
 
 fn start(direction: Direction) {
-    let Some(lease) = Lease::acquire(&BUSY) else {
-        tracing::debug!(?direction, "Space switch already pending — skipped");
+    let Some(lease) = Lease::acquire(&BUSY, direction) else {
+        tracing::debug!(
+            ?direction,
+            "Space switch the same way already pending — skipped"
+        );
         return;
     };
     // Capture the display before scheduling. A moved cursor must not retarget

@@ -1,6 +1,6 @@
 //! Space-switch transaction policy, independent of macOS FFI for regression tests.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
@@ -342,21 +342,48 @@ pub(super) fn run(
     }
 }
 
+/// Unique lease generations, so a superseded lease can never release the slot
+/// of the lease that took over from it.
+static GENERATION: AtomicU64 = AtomicU64::new(1);
+
 /// Single in-flight transaction; no queue of relative actions that can run
-/// later on a different display. The owned lease also releases on spawn failure.
-pub(super) struct Lease<'a>(&'a AtomicBool);
+/// later on a different display. A press the same way as the switch in flight
+/// is dropped, but the opposite direction takes the slot over, so a hand can
+/// turn back mid-slide as it can with a three-finger swipe. The slot holds the
+/// owner's generation and direction (`0` is free); the owned lease also
+/// releases on spawn failure.
+pub(super) struct Lease<'a> {
+    slot: &'a AtomicU64,
+    held: u64,
+}
 
 impl<'a> Lease<'a> {
-    pub(super) fn acquire(busy: &'a AtomicBool) -> Option<Self> {
-        busy.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .ok()
-            .map(|_| Self(busy))
+    pub(super) fn acquire(slot: &'a AtomicU64, direction: Direction) -> Option<Self> {
+        let code = match direction {
+            Direction::Previous => 1,
+            Direction::Next => 2,
+        };
+        let held = (GENERATION.fetch_add(1, Ordering::Relaxed) << 2) | code;
+        let mut current = slot.load(Ordering::Acquire);
+        loop {
+            // Free, or in flight the other way: take it. The same way: drop.
+            if current != 0 && current & 3 == code {
+                return None;
+            }
+            match slot.compare_exchange(current, held, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return Some(Self { slot, held }),
+                Err(actual) => current = actual,
+            }
+        }
     }
 }
 
 impl Drop for Lease<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
+        // A superseded lease leaves the slot to the lease that took it over.
+        let _ = self
+            .slot
+            .compare_exchange(self.held, 0, Ordering::Release, Ordering::Relaxed);
     }
 }
 

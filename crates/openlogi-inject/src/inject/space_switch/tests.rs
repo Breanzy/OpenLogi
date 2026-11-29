@@ -187,11 +187,25 @@ fn native_failure_stops_without_keyboard_fallback() {
 
 #[test]
 fn only_one_transaction_can_run_and_drop_releases_the_slot() {
-    let busy = AtomicBool::new(false);
-    let lease = Lease::acquire(&busy).unwrap();
-    assert!(Lease::acquire(&busy).is_none());
+    let busy = AtomicU64::new(0);
+    let lease = Lease::acquire(&busy, Direction::Next).unwrap();
+    assert!(Lease::acquire(&busy, Direction::Next).is_none());
     drop(lease);
-    assert!(Lease::acquire(&busy).is_some());
+    assert!(Lease::acquire(&busy, Direction::Next).is_some());
+}
+
+#[test]
+fn the_opposite_direction_takes_over_and_the_superseded_lease_keeps_off() {
+    let busy = AtomicU64::new(0);
+    let next = Lease::acquire(&busy, Direction::Next).unwrap();
+    let back = Lease::acquire(&busy, Direction::Previous).unwrap();
+    // The turn-back now owns the slot: another turn-back is dropped...
+    assert!(Lease::acquire(&busy, Direction::Previous).is_none());
+    // ...and the superseded switch finishing does not free it.
+    drop(next);
+    assert!(Lease::acquire(&busy, Direction::Previous).is_none());
+    drop(back);
+    assert!(Lease::acquire(&busy, Direction::Previous).is_some());
 }
 
 #[test]
@@ -236,8 +250,8 @@ fn early_exit_releases_the_caller_without_acknowledging_a_post() {
 
 #[test]
 fn preparation_timeout_cancels_late_output_but_keeps_the_worker_lease() {
-    let busy = AtomicBool::new(false);
-    let lease = Lease::acquire(&busy).unwrap();
+    let busy = AtomicU64::new(0);
+    let lease = Lease::acquire(&busy, Direction::Next).unwrap();
     let deadline = Instant::now() + Duration::from_secs(60);
     let (gate, wait) = PostGate::new(deadline);
     let (resume, blocked) = mpsc::channel();
@@ -251,13 +265,13 @@ fn preparation_timeout_cancels_late_output_but_keeps_the_worker_lease() {
         });
         // Advance the waiter's clock to its deadline while preparation is held.
         assert_eq!(wait.wait(deadline), Err(Failure::TimedOut));
-        assert!(Lease::acquire(&busy).is_none());
+        assert!(Lease::acquire(&busy, Direction::Next).is_none());
         // Later actions can proceed now. Releasing the stalled preparation
         // must never let that stale request emit either swipe phase.
         resume.send(()).unwrap();
         assert_eq!(worker.join().unwrap(), (vec![], Err(Failure::TimedOut)));
     });
-    assert!(Lease::acquire(&busy).is_some());
+    assert!(Lease::acquire(&busy, Direction::Next).is_some());
 }
 
 #[test]
