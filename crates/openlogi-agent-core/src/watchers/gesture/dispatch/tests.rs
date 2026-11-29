@@ -202,12 +202,12 @@ fn pan_scrolls_with_the_held_travel_on_its_own_axes() {
     let pixels = pan_scroll(10, 20, both, false, true);
     assert!(matches!(pixels, ScrollDelta::Pixels { .. }));
     assert!(
-        close(pixels.x(), 10.0) && close(pixels.y(), -20.0),
+        close(pixels.x(), -10.0) && close(pixels.y(), -20.0),
         "{pixels:?}"
     );
 
     let grab = pan_scroll(10, 20, both, true, true);
-    assert!(close(grab.x(), -10.0) && close(grab.y(), 20.0), "{grab:?}");
+    assert!(close(grab.x(), 10.0) && close(grab.y(), 20.0), "{grab:?}");
 
     let ticks = pan_scroll(40, -80, both, false, false);
     assert!(matches!(ticks, ScrollDelta::WheelTicks { .. }));

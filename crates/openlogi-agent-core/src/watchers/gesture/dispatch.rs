@@ -459,8 +459,11 @@ fn pan_scroll(dx: i16, dy: i16, axes: PanAxes, inverted: bool, pixels: bool) -> 
         0.0
     };
     if pixels {
+        // A continuous macOS event's horizontal axis runs opposite to the
+        // vertical one for a pan: verified on an M720, where passing
+        // `rightward` through panned left/right reversed against up/down.
         ScrollDelta::pixels(
-            rightward * PAN_PIXELS_PER_COUNT,
+            -rightward * PAN_PIXELS_PER_COUNT,
             upward * PAN_PIXELS_PER_COUNT,
         )
     } else {
