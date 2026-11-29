@@ -177,11 +177,12 @@ impl GestureHold {
         }
     }
 
-    /// End the hold, returning its exact token and whether it was a click. A
-    /// hold that committed a swipe returns `false`.
-    fn end(mut self) -> (PressToken, bool) {
-        let was_click = self.swipe.end();
-        (self.press, was_click)
+    /// End the hold, returning its exact token and what the release
+    /// commits: `Click`, the direction of a quick flick released before it
+    /// could commit mid-motion, or `None` after a mid-motion swipe.
+    fn end(mut self) -> (PressToken, Option<GestureDirection>) {
+        let release = self.swipe.finish();
+        (self.press, release)
     }
 }
 
@@ -535,12 +536,18 @@ fn end_press(
     let disposition = phase.disposition();
     match phase {
         PressPhase::HeldAsGesture { hold } => {
-            let (press, was_click) = hold.end();
-            if was_click {
-                let action = hooks
-                    .try_read()
-                    .ok()
-                    .map(|m| resolve_gesture_click(&m.gestures, id));
+            let (press, release) = hold.end();
+            if let Some(direction) = release {
+                let action = hooks.try_read().ok().and_then(|m| {
+                    if direction == GestureDirection::Click {
+                        Some(resolve_gesture_click(&m.gestures, id))
+                    } else {
+                        m.gestures
+                            .get(&id)
+                            .and_then(|map| map.get(&direction))
+                            .cloned()
+                    }
+                });
                 if let Some(action) = action {
                     dispatcher.try_dispatch_while_pressed(&press, &action);
                 }

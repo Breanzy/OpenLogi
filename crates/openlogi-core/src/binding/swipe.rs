@@ -25,6 +25,11 @@ pub const GESTURE_SWIPE_DEADZONE: i32 = 40;
 /// width (#1652).
 // ponytail: fixed constant, make it a user setting if people want to tune it.
 pub const GESTURE_REPEAT_DISTANCE: i32 = 12 * GESTURE_SWIPE_THRESHOLD;
+/// Repeat distance for a direction bound to a stepping action (volume or a
+/// scroll step), set with [`SwipeAccumulator::set_stepping`]: Logi Options+
+/// keeps changing the volume as the hand keeps moving, so one hold sweeps it
+/// in small steps rather than one step per hand width.
+pub const GESTURE_STEP_REPEAT_DISTANCE: i32 = 2 * GESTURE_SWIPE_THRESHOLD;
 /// How long the pointer must rest mid-hold to end a stroke: the next swipe then
 /// starts fresh and may repeat the last direction at the normal threshold.
 pub const GESTURE_REARM_PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
@@ -33,6 +38,11 @@ pub const GESTURE_REARM_PAUSE: std::time::Duration = std::time::Duration::from_m
 /// cursor happened to be moving. Shared by both gesture paths (the HID++ thumb
 /// pad and the OS-hook Back/Forward buttons).
 pub const GESTURE_HOLD_FOR_SWIPE: std::time::Duration = std::time::Duration::from_millis(160);
+/// Minimum hold for a quick flick to count as its swipe on release (see
+/// [`SwipeAccumulator::finish`]). Shorter than [`GESTURE_HOLD_FOR_SWIPE`] so a
+/// fast flick registers as Logi Options+ takes it, but long enough that a tap
+/// made while the mouse was moving stays a click.
+pub const GESTURE_FLICK_MIN_HOLD: std::time::Duration = std::time::Duration::from_millis(80);
 
 /// Classify the *running* raw-XY travel of a held gesture button into a
 /// directional swipe, the instant it commits — or `None` while it's still too
@@ -118,6 +128,9 @@ pub struct SwipeAccumulator {
     repeat_cross: i32,
     /// When the last motion arrived, to detect the pause that ends a stroke.
     moved_at: Option<Instant>,
+    /// Directions bound to a stepping action, which repeat every
+    /// [`GESTURE_STEP_REPEAT_DISTANCE`] instead of [`GESTURE_REPEAT_DISTANCE`].
+    stepping: Vec<GestureDirection>,
 }
 
 impl SwipeAccumulator {
@@ -131,6 +144,21 @@ impl SwipeAccumulator {
         self.repeat = 0;
         self.repeat_cross = 0;
         self.moved_at = None;
+    }
+
+    /// Repeat `directions` every [`GESTURE_STEP_REPEAT_DISTANCE`]: the
+    /// directions whose bound action steps (volume, scrolling), so a
+    /// continuous motion keeps stepping it. Kept across [`Self::begin`].
+    pub fn set_stepping(&mut self, directions: Vec<GestureDirection>) {
+        self.stepping = directions;
+    }
+
+    fn repeat_distance(&self, direction: GestureDirection) -> i32 {
+        if self.stepping.contains(&direction) {
+            GESTURE_STEP_REPEAT_DISTANCE
+        } else {
+            GESTURE_REPEAT_DISTANCE
+        }
     }
 
     /// Whether a hold is in progress (between [`Self::begin`] and [`Self::end`]),
@@ -186,12 +214,13 @@ impl SwipeAccumulator {
                 // committed direction's frame (`Right` = along it).
                 let straight =
                     detect_swipe(self.repeat, self.repeat_cross) == Some(GestureDirection::Right);
-                if self.repeat >= GESTURE_REPEAT_DISTANCE && straight {
+                let distance = self.repeat_distance(dir);
+                if self.repeat >= distance && straight {
                     // Carry the excess, so a report spanning two repeat
                     // distances fires again on the next report. The excess is
                     // the stroke's tail, so it keeps the tail's drift: this
                     // report's share first, then earlier travel's.
-                    let excess = self.repeat - GESTURE_REPEAT_DISTANCE;
+                    let excess = self.repeat - distance;
                     let tail = excess.min(a);
                     let mut carried = i64::from(c) * i64::from(tail) / i64::from(a);
                     if excess > a && earlier > 0 {
@@ -249,9 +278,25 @@ impl SwipeAccumulator {
     /// action — and `false` when a swipe already fired mid-motion, or when there
     /// was no hold to end (a stray release reports no click).
     pub fn end(&mut self) -> bool {
-        let was_click = self.held_since.is_some() && !self.fired;
-        self.held_since = None;
-        was_click
+        self.finish() == Some(GestureDirection::Click)
+    }
+
+    /// End the current hold and say what it was: the direction of a quick
+    /// flick held at least [`GESTURE_FLICK_MIN_HOLD`] that travelled a
+    /// swipe's distance but was released before
+    /// [`GESTURE_HOLD_FOR_SWIPE`] let it commit mid-motion (Logi Options+
+    /// takes such a flick as the swipe), [`GestureDirection::Click`] for a
+    /// hold that never travelled that far, and `None` when a swipe already
+    /// fired mid-motion or there was no hold to end.
+    pub fn finish(&mut self) -> Option<GestureDirection> {
+        let since = self.held_since.take()?;
+        if self.fired {
+            return None;
+        }
+        let flick = (since.elapsed() >= GESTURE_FLICK_MIN_HOLD)
+            .then(|| detect_swipe(self.dx, self.dy))
+            .flatten();
+        Some(flick.unwrap_or(GestureDirection::Click))
     }
 
     /// Test-only seam: backdate the current hold so its [`GESTURE_HOLD_FOR_SWIPE`]
@@ -739,6 +784,54 @@ mod tests {
             acc.accumulate(GESTURE_SWIPE_THRESHOLD + 10, 0),
             Some(GestureDirection::Right)
         );
+    }
+
+    #[test]
+    fn a_quick_flick_released_before_the_hold_gate_is_its_swipe() {
+        let mut acc = SwipeAccumulator::default();
+        acc.begin();
+        // Travel arrives before the gate, so nothing commits mid-motion...
+        assert_eq!(acc.accumulate(0, -(GESTURE_SWIPE_THRESHOLD + 5)), None);
+        // ...and a tap that short is still a click, however it moved...
+        acc.held_since = Instant::now().checked_sub(GESTURE_FLICK_MIN_HOLD / 2);
+        let mut tap = SwipeAccumulator {
+            held_since: acc.held_since,
+            dx: acc.dx,
+            dy: acc.dy,
+            ..SwipeAccumulator::default()
+        };
+        assert_eq!(tap.finish(), Some(GestureDirection::Click));
+        // ...but a flick held past the flick minimum reads as Up on release.
+        acc.held_since = Instant::now().checked_sub(GESTURE_FLICK_MIN_HOLD);
+        assert_eq!(acc.finish(), Some(GestureDirection::Up));
+        // A short wiggle is still a click.
+        acc.begin();
+        assert_eq!(acc.accumulate(10, 3), None);
+        assert_eq!(acc.finish(), Some(GestureDirection::Click));
+    }
+
+    #[test]
+    fn stepping_directions_repeat_every_short_distance() {
+        let mut acc = SwipeAccumulator::default();
+        acc.set_stepping(vec![GestureDirection::Up]);
+        acc.begin();
+        acc.backdate_hold_for_test();
+        assert_eq!(
+            acc.accumulate(0, -(GESTURE_SWIPE_THRESHOLD + 10)),
+            Some(GestureDirection::Up)
+        );
+        let mut fired = 0;
+        for _ in 0..(3 * GESTURE_STEP_REPEAT_DISTANCE / 10) {
+            fired += usize::from(acc.accumulate(0, -10).is_some());
+        }
+        assert_eq!(fired, 3);
+        // An unlisted direction keeps the long repeat distance.
+        acc.begin();
+        acc.backdate_hold_for_test();
+        assert!(acc.accumulate(GESTURE_SWIPE_THRESHOLD + 10, 0).is_some());
+        for _ in 0..(3 * GESTURE_STEP_REPEAT_DISTANCE / 10) {
+            assert_eq!(acc.accumulate(10, 0), None);
+        }
     }
 
     #[test]

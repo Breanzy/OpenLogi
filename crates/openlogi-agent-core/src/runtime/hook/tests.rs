@@ -79,7 +79,10 @@ fn held_for_swipe(press: PressToken) -> PressPhase {
 /// other release.
 fn ended_hold(released: Option<PressPhase>) -> Option<(PressToken, bool)> {
     match released? {
-        PressPhase::HeldAsGesture { hold } => Some(hold.end()),
+        PressPhase::HeldAsGesture { hold } => {
+            let (press, release) = hold.end();
+            Some((press, release == Some(GestureDirection::Click)))
+        }
         _ => None,
     }
 }

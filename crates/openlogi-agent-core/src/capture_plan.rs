@@ -349,6 +349,38 @@ fn pan_buttons(
         .collect()
 }
 
+/// Per gesture button, the directions bound to an action that steps (volume
+/// or a scroll step), which repeat at a short distance while the hand keeps
+/// moving instead of once per hand width.
+fn step_repeat_directions(
+    gesture_bindings: &BTreeMap<ButtonId, BTreeMap<GestureDirection, Action>>,
+    side_gesture_bindings: &BTreeMap<ButtonId, BTreeMap<GestureDirection, Action>>,
+) -> BTreeMap<ButtonId, Vec<GestureDirection>> {
+    gesture_bindings
+        .iter()
+        .chain(side_gesture_bindings)
+        .filter_map(|(button, map)| {
+            let directions: Vec<GestureDirection> = map
+                .iter()
+                .filter(|(direction, action)| {
+                    **direction != GestureDirection::Click
+                        && matches!(
+                            action,
+                            Action::VolumeUp
+                                | Action::VolumeDown
+                                | Action::ScrollUp
+                                | Action::ScrollDown
+                                | Action::HorizontalScrollLeft
+                                | Action::HorizontalScrollRight
+                        )
+                })
+                .map(|(direction, _)| *direction)
+                .collect();
+            (!directions.is_empty()).then_some((*button, directions))
+        })
+        .collect()
+}
+
 /// Whether any of the thumb wheel's controls is bound to something other than
 /// its default, so the session must capture the wheel.
 fn thumbwheel_bindings_nondefault(bindings: &BTreeMap<ButtonId, Binding>) -> bool {
@@ -456,7 +488,6 @@ pub fn plan_for_device(
         })
         .collect();
     side_gesture_bindings.extend(tilt_gestures);
-    let stream_motion = pan_buttons(&gesture_bindings, &side_gesture_bindings);
     let thumbwheel_sensitivity = config.thumbwheel_sensitivity(config_key);
     DeviceCapturePlan {
         target: CaptureTarget {
@@ -477,7 +508,8 @@ pub fn plan_for_device(
                 // its current link, so the orchestrator fills it in.
                 divert_main_wheel: None,
                 onboard: None,
-                stream_motion,
+                stream_motion: pan_buttons(&gesture_bindings, &side_gesture_bindings),
+                step_repeat: step_repeat_directions(&gesture_bindings, &side_gesture_bindings),
             },
             rearm_generation,
         },

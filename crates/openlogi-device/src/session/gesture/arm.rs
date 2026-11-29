@@ -46,6 +46,9 @@ pub(super) struct ArmedControls {
     pub(super) gesture_button_cids: Vec<(u16, ButtonId)>,
     /// Gesture buttons whose held travel is streamed ([`CaptureSpec::stream_motion`]).
     pub(super) motion_buttons: Vec<ButtonId>,
+    /// Stepping directions per gesture button ([`CaptureSpec::step_repeat`]).
+    pub(super) step_repeat:
+        std::collections::BTreeMap<ButtonId, Vec<openlogi_core::binding::GestureDirection>>,
     /// DPI/ModeShift CIDs diverted as plain buttons when gesture mode is off.
     pub(super) dpi_cids: Vec<u16>,
     /// Standard-button CIDs diverted per the session's [`CaptureSpec`], with
@@ -287,6 +290,7 @@ pub(super) async fn arm_controls_into(
     armed: &mut ArmedControls,
 ) -> Result<(), CaptureError> {
     armed.motion_buttons.clone_from(&spec.stream_motion);
+    armed.step_repeat.clone_from(&spec.step_repeat);
     if let Some(info) = device
         .root()
         .get_feature(reprog_controls::FEATURE_ID)

@@ -2,6 +2,7 @@
 //! holds the raw-XY stream, the button edges and gestures that follow, and
 //! which held wheel-hold button the raw wheel belongs to.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
 use openlogi_core::binding::{ButtonId, GestureDirection, SwipeAccumulator};
@@ -44,8 +45,15 @@ enum HoldState {
 }
 
 /// Begin a hold for `cid`, its swipe accumulator started fresh.
-fn begin_hold(cid: u16, button: ButtonId, overlap: bool, skip_first_raw_xy: bool) -> HoldState {
+fn begin_hold(
+    cid: u16,
+    button: ButtonId,
+    overlap: bool,
+    skip_first_raw_xy: bool,
+    stepping: Vec<GestureDirection>,
+) -> HoldState {
     let mut swipe = SwipeAccumulator::default();
+    swipe.set_stepping(stepping);
     swipe.begin();
     HoldState::Holding {
         cid,
@@ -75,9 +83,21 @@ pub(super) struct CaptureAccum {
     /// Buttons whose held raw-XY travel is streamed as
     /// [`CapturedInput::HeldMotion`] (see `CaptureSpec::stream_motion`).
     stream_motion: Vec<ButtonId>,
+    /// Per button, the directions bound to a stepping action, which repeat
+    /// at a short distance (see `CaptureSpec::step_repeat`).
+    step_repeat: BTreeMap<ButtonId, Vec<GestureDirection>>,
 }
 
 impl CaptureAccum {
+    /// Repeat `step_repeat`'s directions at the short stepping distance.
+    pub(super) fn with_step_repeat(
+        mut self,
+        step_repeat: BTreeMap<ButtonId, Vec<GestureDirection>>,
+    ) -> Self {
+        self.step_repeat = step_repeat;
+        self
+    }
+
     /// An accumulator that also streams the held travel of `stream_motion`.
     pub(super) fn streaming(stream_motion: Vec<ButtonId>) -> Self {
         Self {
@@ -169,15 +189,16 @@ impl CaptureAccum {
                     },
                     previous => {
                         // No holder, or the holder released: a released hold that
-                        // never committed a direction is a plain click...
+                        // never committed a direction is a plain click, or the
+                        // swipe of a quick flick released before it could
+                        // commit mid-motion...
                         if let HoldState::Holding {
                             button, mut swipe, ..
                         } = previous
-                            && swipe.end()
+                            && let Some(direction) = swipe.finish()
                         {
-                            debug!(%button, "gesture click");
-                            let _ =
-                                sink.send(CapturedInput::Gesture(button, GestureDirection::Click));
+                            debug!(%button, ?direction, "gesture on release");
+                            let _ = sink.send(CapturedInput::Gesture(button, direction));
                         }
                         // ...and the first still-held source begins (or takes
                         // over) the hold. A source not down in the previous event
@@ -190,6 +211,7 @@ impl CaptureAccum {
                                 button,
                                 held.len() > 1,
                                 !self.gestures_down.contains(&cid),
+                                self.step_repeat.get(&button).cloned().unwrap_or_default(),
                             ),
                             None => HoldState::Idle,
                         }

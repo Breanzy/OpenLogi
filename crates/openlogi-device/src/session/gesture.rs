@@ -222,6 +222,10 @@ pub struct CaptureSpec {
     /// [`CapturedInput::HeldMotion`] while held: those with a pan direction.
     /// Only a button armed with raw XY has travel to stream.
     pub stream_motion: Vec<ButtonId>,
+    /// Per gesture button, the directions bound to a stepping action (volume,
+    /// scrolling), which repeat every short distance while the hand keeps
+    /// moving, as Logi Options+'s media controls do.
+    pub step_repeat: std::collections::BTreeMap<ButtonId, Vec<GestureDirection>>,
 }
 
 /// Capture the controls selected by `spec` on `route` until `host.shutdown`
@@ -281,7 +285,8 @@ struct GestureCapture {
 
 impl GestureCapture {
     fn new(armed: ArmedControls) -> Self {
-        let accum = CaptureAccum::streaming(armed.motion_buttons.clone());
+        let accum = CaptureAccum::streaming(armed.motion_buttons.clone())
+            .with_step_repeat(armed.step_repeat.clone());
         Self {
             armed,
             accum: Arc::new(Mutex::new(accum)),
