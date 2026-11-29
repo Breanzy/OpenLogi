@@ -147,11 +147,9 @@ pub(super) fn state_with_a_known_mouse() -> AppState {
     let resolver = AssetResolver::new();
     let (commands, _receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut inventory = direct_inventory([0xa3, 0x93, 0xca, 0xe0]);
-    inventory.paired[0]
-        .capabilities
-        .as_mut()
-        .unwrap()
-        .dpi_gestures = true;
+    let capabilities = inventory.paired[0].capabilities.as_mut().unwrap();
+    capabilities.dpi_gestures = true;
+    capabilities.tilt_gestures = true;
     AppState::new(Sources {
         inventories: &[inventory],
         ..Sources::in_memory(Config::ephemeral(), &resolver, commands)

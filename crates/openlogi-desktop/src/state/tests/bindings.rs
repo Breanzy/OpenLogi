@@ -457,6 +457,24 @@ fn unsupported_controls_cannot_enter_gesture_mode_through_the_ui_state() {
 }
 
 #[test]
+fn wheel_tilts_need_measured_raw_xy_support_for_gesture_mode() {
+    for capabilities in [
+        None,
+        Some(Capabilities::presumed_from_kind(DeviceKind::Mouse)),
+    ] {
+        let mut state = state_with_a_known_mouse();
+        state.devices.records[0].capabilities = capabilities;
+        for tilt in [ButtonId::WheelTiltLeft, ButtonId::WheelTiltRight] {
+            let _ = state.commit_gesture_mode(tilt, true);
+            assert!(
+                !state.config.is_gesture_mode(KNOWN_MOUSE_KEY, tilt),
+                "{tilt:?} entered gesture mode without tilt_gestures"
+            );
+        }
+    }
+}
+
+#[test]
 fn wheel_tilts_can_enter_gesture_mode_keeping_their_click() {
     let mut state = state_with_a_known_mouse();
 

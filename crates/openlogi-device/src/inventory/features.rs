@@ -33,7 +33,7 @@ use tokio::time::timeout;
 use tracing::debug;
 
 use crate::host_lock::ReceiverRegisterPhase;
-use crate::reprog_controls::{BACK_CIDS, DPI_MODE_SHIFT_CIDS, FORWARD_CIDS};
+use crate::reprog_controls::{BACK_CIDS, DPI_MODE_SHIFT_CIDS, FORWARD_CIDS, WHEEL_TILT_CIDS};
 use crate::write::{force_button_is_changeable, panel_button};
 
 use super::events::{EventFeatureIndices, EventSubscriptionHandle};
@@ -782,6 +782,7 @@ async fn probe_extra_capabilities(
         let mut haptic_panel = false;
         let mut dpi_gestures = false;
         let mut virtual_thumbwheel = false;
+        let mut tilt_gestures = false;
         for index in 0..count {
             let info = feature.get_cid_info(index).await.map_err(|_| ())?;
             haptic_panel |= probe_haptic_controls
@@ -795,12 +796,16 @@ async fn probe_extra_capabilities(
                 || FORWARD_CIDS.contains(&info.cid.0))
                 && info.flags.is_divertable()
                 && info.flags.supports_raw_wheel();
+            tilt_gestures |= WHEEL_TILT_CIDS.contains(&info.cid.0)
+                && info.flags.is_divertable()
+                && info.flags.supports_raw_xy();
         }
         // Publish only a complete control walk. A lost reply must retain the
         // cache's last-good capabilities and schedule repair, not hide support.
         caps.haptic_panel = haptic_panel;
         caps.dpi_gestures = dpi_gestures;
         caps.virtual_thumbwheel = virtual_thumbwheel;
+        caps.tilt_gestures = tilt_gestures;
     }
     force_sensing_read
 }
@@ -1098,6 +1103,28 @@ mod tests {
                 .capabilities()
                 .expect("feature table responded");
             assert_eq!(capabilities.disable_keys, supported, "{typ:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn tilt_gestures_require_a_divertable_raw_xy_tilt() {
+        // A raw-XY Back button is a decoy: only the tilt controls count.
+        for cid in [0x005b, 0x005d, 0x0053] {
+            for (flags, supported) in [(0x0120, true), (0x0020, false), (0x0100, false), (0, false)]
+            {
+                let probe = control_probe(
+                    vec![0x0001, 0x1b04],
+                    vec![(0x00c3, 0x0120), (cid, flags)],
+                    None,
+                )
+                .await;
+                let caps = probe.capabilities().unwrap();
+                assert_eq!(
+                    caps.tilt_gestures,
+                    supported && cid != 0x0053,
+                    "CID {cid:04x}, flags {flags:04x}"
+                );
+            }
         }
     }
 

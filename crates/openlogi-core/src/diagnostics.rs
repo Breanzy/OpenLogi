@@ -686,6 +686,7 @@ mod tests {
                         backlight: false,
                         easy_switch: false,
                         virtual_thumbwheel: false,
+                        tilt_gestures: false,
                         pointer_scaling: false,
                         force_sensing: false,
                         disable_keys: false,

@@ -247,6 +247,12 @@ pub struct Capabilities {
     /// identity.
     #[serde(default)]
     pub change_host: bool,
+    /// The main wheel's tilt controls in the device's `0x1b04` table can be
+    /// diverted with raw-XY reporting, so a tilt can hold a gesture map the
+    /// way Logi Options+ offers on the M720 Triathlon. Appended: crosses the
+    /// IPC and the persisted identity.
+    #[serde(default)]
+    pub tilt_gestures: bool,
 }
 
 impl Capabilities {
@@ -295,6 +301,8 @@ impl Capabilities {
             // Set by the `0x1b04` control walk; the feature table alone
             // cannot say which controls report raw wheel.
             virtual_thumbwheel: false,
+            // Set by the `0x1b04` control walk, as `virtual_thumbwheel` is.
+            tilt_gestures: false,
             pointer_scaling: !pointer && ids.contains(&0x2205),
             // The probe clears it unless the device lets software change the
             // force; the feature table alone cannot say.
@@ -927,6 +935,7 @@ mod tests {
                     backlight: false,
                     easy_switch: false,
                     virtual_thumbwheel: false,
+                    tilt_gestures: false,
                     pointer_scaling: false,
                     force_sensing: false,
                     disable_keys: false,
@@ -1056,6 +1065,7 @@ mod tests {
                 backlight: false,
                 easy_switch: false,
                 virtual_thumbwheel: false,
+                tilt_gestures: false,
                 pointer_scaling: false,
                 force_sensing: false,
                 disable_keys: false,
@@ -1089,6 +1099,7 @@ mod tests {
                 backlight: false,
                 easy_switch: false,
                 virtual_thumbwheel: false,
+                tilt_gestures: false,
                 pointer_scaling: false,
                 force_sensing: false,
                 disable_keys: false,

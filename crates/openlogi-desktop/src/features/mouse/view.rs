@@ -91,6 +91,10 @@ const MODEL_HORIZONTAL_RESERVE: f32 =
 /// Floor for the model's available width on a narrow window.
 const MODEL_MIN_CONTENT_W: f32 = 200.;
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent device capabilities the workspace renders, not a state machine"
+)]
 struct MouseWorkspaceData<'a> {
     asset: Option<&'a ResolvedAsset>,
     layout: Option<&'static GamingLayout>,
@@ -100,6 +104,7 @@ struct MouseWorkspaceData<'a> {
     glow: Option<(Arc<GlowGeometry>, Hsla)>,
     thumbwheel: bool,
     dpi_gestures: bool,
+    tilt_gestures: bool,
     virtual_thumbwheel: bool,
     wheel_hold: &'a BTreeSet<ButtonId>,
     editing_app: Option<String>,
@@ -133,6 +138,10 @@ impl<'a> MouseWorkspaceData<'a> {
                 .current_record()
                 .and_then(|record| record.capabilities)
                 .is_some_and(|capabilities| capabilities.dpi_gestures),
+            tilt_gestures: state
+                .current_record()
+                .and_then(|record| record.capabilities)
+                .is_some_and(|capabilities| capabilities.tilt_gestures),
             virtual_thumbwheel: state
                 .current_record()
                 .and_then(|record| record.capabilities)
@@ -173,6 +182,7 @@ impl<'a> MouseWorkspaceData<'a> {
             glow: None,
             thumbwheel: false,
             dpi_gestures: false,
+            tilt_gestures: false,
             virtual_thumbwheel: false,
             wheel_hold: &NO_WHEEL_HOLD,
             editing_app: None,
@@ -517,6 +527,7 @@ impl Render for MouseModelView {
             glow,
             thumbwheel,
             dpi_gestures,
+            tilt_gestures,
             virtual_thumbwheel,
             wheel_hold,
             editing_app,
@@ -590,6 +601,7 @@ impl Render for MouseModelView {
                 layout,
                 gesture_maps,
                 dpi_gestures,
+                tilt_gestures,
                 virtual_thumbwheel,
                 wheel_hold,
                 editing_app: editing_app.as_deref(),

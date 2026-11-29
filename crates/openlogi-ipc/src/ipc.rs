@@ -195,7 +195,9 @@ pub use succession::Identity;
 ///      them — a device's move to another Easy-Switch channel, bound to a
 ///      button or an Actions Ring slot. `Action::Pan` appended after them —
 ///      a gesture direction that scrolls with the held button's travel, as
-///      Logi Options+'s Pan gesture does.
+///      Logi Options+'s Pan gesture does. `Capabilities::tilt_gestures`
+///      appended after `change_host` — the wheel tilts can be diverted with
+///      raw XY, so they may hold gesture maps.
 pub const PROTOCOL_VERSION: u32 = 46;
 
 /// Environment variable through which the agent hands a supervised helper the

@@ -78,6 +78,11 @@ pub const HAPTIC_PANEL_CID: u16 = control_ids::HAPTIC_PANEL.0;
 /// cross-checked against Solaar `special_keys.py`.
 pub const DPI_MODE_SHIFT_CIDS: [u16; 3] = [0x00c4, 0x00ed, 0x00fd];
 
+/// Control IDs of the main wheel's tilt: the classic "Left/Right Scroll"
+/// controls, [`ButtonId::WheelTiltLeft`](openlogi_core::binding::ButtonId::WheelTiltLeft)
+/// and [`ButtonId::WheelTiltRight`](openlogi_core::binding::ButtonId::WheelTiltRight).
+pub const WHEEL_TILT_CIDS: [u16; 2] = [0x005b, 0x005d];
+
 /// Control IDs of the Back button family. MX Vertical and similar devices
 /// report Back via HID++ `0x1b04` rather than a standard OS mouse button,
 /// so macOS never translates them into `OtherMouseDown` events. Whichever a

@@ -681,6 +681,16 @@ impl AppState {
             debug!("DPI gestures require measured raw-XY support");
             return events;
         }
+        if enabled
+            && button.is_wheel_tilt()
+            && !self
+                .current_record()
+                .and_then(|record| record.capabilities)
+                .is_some_and(|caps| caps.tilt_gestures)
+        {
+            debug!("tilt gestures require measured raw-XY support");
+            return events;
+        }
         let Some(key) = self
             .current_record()
             .and_then(DeviceRecord::persistent_config_key)

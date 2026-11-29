@@ -43,6 +43,9 @@ pub(super) struct BindingInspectorData<'a> {
     pub layout: Option<&'a GamingLayout>,
     pub gesture_maps: &'a BTreeMap<ButtonId, BTreeMap<GestureDirection, Action>>,
     pub dpi_gestures: bool,
+    /// The device reports raw XY on its wheel tilts, so they can hold gesture
+    /// maps (`Capabilities::tilt_gestures`).
+    pub tilt_gestures: bool,
     /// The device reports raw wheel on Back/Forward, so holding one can
     /// scroll sideways (`Capabilities::virtual_thumbwheel`).
     pub virtual_thumbwheel: bool,
@@ -262,7 +265,16 @@ fn button_inspector(
         })
         .when(can_enable_gestures(button, data.editing_app), |panel| {
             let observer = picker.view.clone();
-            let unavailable = button == ButtonId::DpiToggle && !data.dpi_gestures;
+            let unavailable_note = match button {
+                ButtonId::DpiToggle if !data.dpi_gestures => {
+                    Some(tr!("actions.dpi_gestures_unavailable"))
+                }
+                _ if button.is_wheel_tilt() && !data.tilt_gestures => {
+                    Some(tr!("actions.tilt_gestures_unavailable"))
+                }
+                _ => None,
+            };
+            let unavailable = unavailable_note.is_some();
             panel
                 .child(
                     control_button("inspector-use-gestures")
@@ -278,14 +290,10 @@ fn button_inspector(
                             });
                         }),
                 )
-                .when(unavailable, |panel| {
-                    panel.child(
-                        div()
-                            .text_body()
-                            .text_color(pal.text_muted)
-                            .child(tr!("actions.dpi_gestures_unavailable")),
-                    )
-                })
+                .children(
+                    unavailable_note
+                        .map(|note| div().text_body().text_color(pal.text_muted).child(note)),
+                )
         })
         .children(
             data.press_force
@@ -1095,6 +1103,7 @@ mod tests {
             layout: None,
             gesture_maps,
             dpi_gestures: false,
+            tilt_gestures: false,
             extra_actions: &[],
             hidden_actions: &[],
             virtual_thumbwheel: true,

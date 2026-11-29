@@ -491,6 +491,7 @@ hold_to_scroll_sideways = "Удерживать для горизонтальн�
 hold_to_scroll_sideways_description = "Пока вы удерживаете эту кнопку, колесо прокручивает влево и вправо. Нажатие без прокрутки по-прежнему выполняет её действие."
 app_profile_action_replaces_wheel_hold = "Выбор действия заменяет горизонтальную прокрутку удержанием в %{app}."
 dpi_gestures_unavailable = "Устройство не сообщило о поддержке жестов кнопкой DPI."
+tilt_gestures_unavailable = "Устройство не сообщило о поддержке жестов наклоном колеса."
 action_key_summary = "%{action} · %{key}"
 search_actions = "Поиск действий…"
 workflow_key_summary = "Сценарий · %{key}"
