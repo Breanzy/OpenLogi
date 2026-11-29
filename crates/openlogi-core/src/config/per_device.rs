@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     CameraControls, CameraStreamMode, Config, DeviceIdentity, DisableKey, GKeyOwner, GamingKeyMode,
-    LightSettings, Lighting, MomentumScrolling, OnboardMemory, ScrollResolution, SmartShift,
-    ThumbwheelSensitivity,
+    LightSettings, Lighting, MomentumScrolling, OnboardMemory, PanDirection, ScrollResolution,
+    SmartShift, ThumbwheelSensitivity,
 };
 use crate::binding::{
     Action, ActionRingConfig, ActionRingIcon, ActionRingSize, ActionRingSlot, Binding, ButtonId,
@@ -737,6 +737,16 @@ impl Config {
             .entry(device_key.to_string())
             .or_default()
             .momentum_scrolling = momentum;
+    }
+
+    /// Which way `device_key`'s `Pan` gesture scrolls
+    /// ([`DeviceConfig::pan_direction`](super::DeviceConfig::pan_direction)).
+    /// Unconfigured devices pan the standard way.
+    #[must_use]
+    pub fn pan_direction(&self, device_key: &str) -> PanDirection {
+        self.devices
+            .get(device_key)
+            .map_or_else(PanDirection::default, |d| d.pan_direction)
     }
 
     /// Whether `device_key`'s main wheel is smoothed through its diverted

@@ -958,6 +958,26 @@ pub enum ScrollResolution {
     High,
 }
 
+/// Which way the `Pan` gesture scrolls the view for the hand's travel.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PanDirection {
+    /// Travel toward you scrolls the view down the page and travel to the
+    /// right scrolls it right, as Logi Options+'s Pan does.
+    #[default]
+    Standard,
+    /// The page follows the hand, as if grabbed.
+    Reversed,
+}
+
+impl PanDirection {
+    /// Whether this is the default, so `config.toml` omits it.
+    #[must_use]
+    pub fn is_standard(&self) -> bool {
+        *self == Self::Standard
+    }
+}
+
 /// Scroll-wheel mode for [`SmartShift`]: free-spin or ratchet (clicky).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

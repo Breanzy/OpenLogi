@@ -9,7 +9,7 @@ use std::time::Instant;
 use openlogi_core::binding::{
     Action, Binding, ButtonId, HeldWheel, PanAxes, default_binding, pan_axes,
 };
-use openlogi_core::config::ThumbwheelSensitivity;
+use openlogi_core::config::{PanDirection, ThumbwheelSensitivity};
 use openlogi_core::scroll::ScrollDelta;
 use openlogi_hid::CapturedInput;
 use openlogi_hid::thumbwheel::WheelResolution;
@@ -374,7 +374,13 @@ impl InputDispatcher {
         else {
             return;
         };
-        let delta = pan_scroll(dx, dy, axes, plan.invert_wheel, cfg!(target_os = "macos"));
+        let delta = pan_scroll(
+            dx,
+            dy,
+            axes,
+            plan.pan_direction == PanDirection::Reversed,
+            cfg!(target_os = "macos"),
+        );
         openlogi_inject::post_scroll(delta);
     }
 
@@ -435,7 +441,7 @@ const PAN_COUNTS_PER_TICK: f64 = 40.0;
 
 /// The scroll a pan's held travel stands for. Travel toward the user moves
 /// the view down the document and travel rightward moves it right, as
-/// Logi Options+'s Pan does; the device's scroll inversion reverses both
+/// Logi Options+'s Pan does; the device's reversed `pan_direction` reverses both
 /// (a "grab the page" pan). Synthesised scrolling is not subject to the
 /// OS's natural scrolling, so that setting needs no correction. An axis the
 /// map does not pan stays still. macOS takes smooth pixels; Linux and

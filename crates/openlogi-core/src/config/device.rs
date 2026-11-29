@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::button_map::{deserialize_button_map, deserialize_button_maps_by_app};
 use super::settings::{
     CameraControls, CameraStreamMode, GKeyOwner, GamingKeyMode, GestureOwner, LightSettings,
-    Lighting, MomentumScrolling, OnboardMemory, ScrollResolution, SmartShift,
+    Lighting, MomentumScrolling, OnboardMemory, PanDirection, ScrollResolution, SmartShift,
     ThumbwheelSensitivity, deserialize_gesture_owner,
 };
 use crate::binding::{
@@ -334,6 +334,11 @@ pub struct DeviceConfig {
     /// native, and is omitted from `config.toml`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub smooth_wheel: bool,
+    /// Which way this device's `Pan` gesture scrolls. Independent of
+    /// `invert_scroll`, which concerns only the wheel. The default
+    /// ([`PanDirection::Standard`]) is omitted from `config.toml`.
+    #[serde(default, skip_serializing_if = "PanDirection::is_standard")]
+    pub pan_direction: PanDirection,
     /// Per-device momentum-scrolling override for the smoothed main wheel.
     /// `None` falls back to the app-wide
     /// [`AppSettings::momentum_scrolling`](crate::config::AppSettings::momentum_scrolling).
@@ -513,6 +518,7 @@ impl Default for DeviceConfig {
             invert_scroll: false,
             scroll_resolution: None,
             smooth_wheel: false,
+            pan_direction: PanDirection::Standard,
             momentum_scrolling: None,
             host_switch_targets: Vec::new(),
             fn_lock: None,
@@ -678,6 +684,8 @@ struct RawDeviceConfig {
     #[serde(default)]
     smooth_wheel: bool,
     #[serde(default)]
+    pan_direction: PanDirection,
+    #[serde(default)]
     momentum_scrolling: Option<MomentumScrolling>,
     #[serde(default)]
     host_switch_targets: Vec<String>,
@@ -763,6 +771,7 @@ impl From<RawDeviceConfig> for DeviceConfig {
             invert_scroll: raw.invert_scroll,
             scroll_resolution: raw.scroll_resolution,
             smooth_wheel: raw.smooth_wheel,
+            pan_direction: raw.pan_direction,
             momentum_scrolling: raw.momentum_scrolling,
             host_switch_targets: raw.host_switch_targets,
             fn_lock: raw.fn_lock,

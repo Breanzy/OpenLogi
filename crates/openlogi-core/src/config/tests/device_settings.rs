@@ -740,3 +740,24 @@ fn gshift_is_held_only_by_a_plain_binding() {
     cfg.set_binding("g502", ButtonId::Forward, Binding::Single(Action::GShift));
     assert!(cfg.uses_gshift("g502"));
 }
+
+#[test]
+fn pan_direction_defaults_to_standard_independently_of_invert_scroll() {
+    let cfg: Config = toml::from_str(
+        r#"
+schema_version = 11
+[devices.mouse]
+invert_scroll = true
+[devices.trackball]
+pan_direction = "reversed"
+"#,
+    )
+    .expect("parse");
+    assert!(cfg.invert_scroll("mouse"));
+    assert_eq!(cfg.pan_direction("mouse"), PanDirection::Standard);
+    assert_eq!(cfg.pan_direction("trackball"), PanDirection::Reversed);
+    let body = toml::to_string_pretty(&cfg).expect("serialize");
+    assert_eq!(body.matches("pan_direction").count(), 1, "{body}");
+    let restored = write_and_read(&cfg);
+    assert_eq!(restored.pan_direction("trackball"), PanDirection::Reversed);
+}
